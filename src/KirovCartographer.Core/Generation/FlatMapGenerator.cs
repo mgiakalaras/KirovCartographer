@@ -163,6 +163,8 @@ public static class FlatMapGenerator
                 var mask = WaterMask(map, o, noise, rotation, bases, fields, cx, cy, ls.W / 2.0, ls.H / 2.0);
                 water = builder.Apply(map, mask, rng);
                 log.Add($"{water.Count} water cells.");
+                if (o.Water == WaterMode.Rivers)
+                    log.Add($"River layout: {RiverStyle.Make(new Random(unchecked(o.Seed * 7919 + 17)), o.Players).Layout.ToString().ToLowerInvariant()}.");
             }
         }
 
@@ -500,7 +502,16 @@ public static class FlatMapGenerator
         // river shapes come from their own random stream, so the other water modes stay as they were
         var river = o.Water == WaterMode.Rivers ? RiverStyle.Make(new Random(unchecked(o.Seed * 7919 + 17)), n) : null;
         // at least ~3 cells across: thinner rivers on small maps fall apart into ponds on the diamond grid
-        if (river is not null) river.MinHalfWidth = 3.0 / Math.Min(hw, hh);
+        if (river is not null)
+        {
+            river.MinHalfWidth = 3.0 / Math.Min(hw, hh);
+            // the moat runs where no ore field needs to stay dry
+            river.FitMoat(fields.Select(f =>
+            {
+                double fu = (f.X - cx) / hw, fv = (f.Y - cy) / hh;
+                return (Math.Sqrt(fu * fu + fv * fv), (f.T.Radius * 1.7 + 3) * 1.2 / Math.Min(hw, hh));
+            }).ToList());
+        }
 
         (double U, double V) Norm(double sx, double sy) => ((sx - cx) / hw, (sy - cy) / hh);
         var baseN = bases.Select(b => Norm(b.X, b.Y)).ToArray();
@@ -577,70 +588,156 @@ public static class FlatMapGenerator
     }
 
     /// <summary>
-    /// The rivers of one map. Each player's sector gets the same rivers (rotated, so it stays fair), but their number,
-    /// position, bends, fords, branches and the lake in the middle all come from the seed.
+    /// The rivers of one map. The seed picks a layout (spokes, pinwheel, moat around the middle, inlets from the edge,
+    /// or a wheel: moat plus spokes), then bends, branches, crossings and the middle. Every player's sector gets the same
+    /// rivers, rotated, so the map stays fair.
     /// </summary>
     private sealed class RiverStyle
     {
-        private readonly record struct River(double Offset, double Start, double Amp, double Freq, double Phase, double Width, double Drift);
+        public enum RiverLayout { Spokes, Pinwheel, Moat, Inlets, Wheel }
+
+        private readonly record struct River(double Offset, double Start, double End, double Amp, double Freq, double Phase, double Width, double Drift, double Twist);
 
         private readonly List<River> _rivers = new();
-        private readonly double[] _fords;
-        private readonly double _lake, _island;
+        private double[] _fords = Array.Empty<double>();
+        private double _lake, _island;
+        // moat: radius, wobble, crossings (sector fractions)
+        private double _moat, _moatAmp, _moatPhase, _moatWidth = 1;
+        private int _moatWaves;
+        private double[] _moatCrossings = Array.Empty<double>();
 
-        private RiverStyle(double[] fords, double lake, double island) { _fords = fords; _lake = lake; _island = island; }
-
+        public RiverLayout Layout { get; private set; }
         public double MinHalfWidth { get; set; }
 
         public static RiverStyle Make(Random rng, int players)
         {
-            // the middle: open land (rivers start out in the country), a lake, or a lake around an island
+            var st = new RiverStyle();
             double roll = rng.NextDouble();
-            double lake = roll < 0.4 ? 0 : 0.11 + rng.NextDouble() * 0.12;
-            double island = lake > 0.15 && rng.NextDouble() < 0.5 ? lake * (0.35 + rng.NextDouble() * 0.25) : 0;
-            double start = lake > 0 ? lake * 0.8 : 0.12 + rng.NextDouble() * 0.2;
+            st.Layout = roll < 0.1 ? RiverLayout.Spokes : roll < 0.35 ? RiverLayout.Pinwheel : roll < 0.55 ? RiverLayout.Moat
+                      : roll < 0.8 ? RiverLayout.Inlets : RiverLayout.Wheel;
 
-            // one land crossing per river, sometimes a second one well away from the first
-            double ford1 = 0.4 + rng.NextDouble() * 0.35;
-            var fords = rng.NextDouble() < 0.35 ? new[] { ford1, ford1 < 0.58 ? ford1 + 0.3 : ford1 - 0.25 } : new[] { ford1 };
-            var style = new RiverStyle(fords, lake, island);
+            River Spoke(double offset, double start, double end) => new(offset, start, end,
+                Amp: rng.NextDouble() * 0.06, Freq: 0.8 + rng.NextDouble() * 2.2, Phase: rng.NextDouble() * Math.PI * 2,
+                Width: 0.8 + rng.NextDouble() * 0.45, Drift: 0, Twist: 0);
 
-            int count = players <= 4 && rng.NextDouble() < 0.4 ? 2 : 1;
-            for (int k = 0; k < count; k++)
+            if (st.Layout is RiverLayout.Moat or RiverLayout.Wheel)
             {
-                double offset = count == 1 ? 0.5 + (rng.NextDouble() - 0.5) * 0.3 : (k == 0 ? 0.28 : 0.72) + (rng.NextDouble() - 0.5) * 0.1;
-                var main = new River(offset, k == 0 ? start : 0.2 + rng.NextDouble() * 0.15,
-                    Amp: rng.NextDouble() * 0.07, Freq: 0.8 + rng.NextDouble() * 2.2, Phase: rng.NextDouble() * Math.PI * 2,
-                    Width: 0.8 + rng.NextDouble() * 0.45, Drift: (rng.NextDouble() - 0.5) * 0.25);
-                style._rivers.Add(main);
-                if (rng.NextDouble() < 0.45) // a branch that leaves the river and reaches the edge somewhere else
+                st._moat = 0.3 + rng.NextDouble() * 0.18;
+                st._moatAmp = rng.NextDouble() * 0.05;
+                st._moatWaves = 1 + rng.Next(0, 2);
+                st._moatPhase = rng.NextDouble() * Math.PI * 2;
+                st._moatWidth = 0.9 + rng.NextDouble() * 0.4;
+                double c1 = rng.NextDouble();
+                st._moatCrossings = players <= 4 && rng.NextDouble() < 0.4 ? new[] { c1, (c1 + 0.5) % 1 } : new[] { c1 };
+            }
+
+            switch (st.Layout)
+            {
+                case RiverLayout.Spokes:
+                case RiverLayout.Pinwheel:
                 {
-                    double from = Math.Max(main.Start + 0.1, 0.35 + rng.NextDouble() * 0.3);
-                    style._rivers.Add(main with
+                    double centre = rng.NextDouble();
+                    st._lake = centre < 0.45 ? 0 : 0.11 + rng.NextDouble() * 0.12;
+                    st._island = st._lake > 0.15 && rng.NextDouble() < 0.5 ? st._lake * (0.35 + rng.NextDouble() * 0.25) : 0;
+                    double start = st._lake > 0 ? st._lake * 0.8 : 0.12 + rng.NextDouble() * 0.2;
+                    double ford1 = 0.4 + rng.NextDouble() * 0.35;
+                    st._fords = rng.NextDouble() < 0.35 ? new[] { ford1, ford1 < 0.58 ? ford1 + 0.3 : ford1 - 0.25 } : new[] { ford1 };
+                    int count = players <= 4 && rng.NextDouble() < 0.4 ? 2 : 1;
+                    double twist = st.Layout == RiverLayout.Pinwheel ? (rng.NextDouble() < 0.5 ? -1 : 1) * (0.7 + rng.NextDouble() * 0.7) : 0;
+                    for (int k = 0; k < count; k++)
                     {
-                        Start = from, Width = main.Width * 0.65, Phase = main.Phase + 1.3,
-                        Drift = main.Drift + (rng.NextDouble() < 0.5 ? -1 : 1) * (0.25 + rng.NextDouble() * 0.2),
-                    });
+                        double offset = count == 1 ? 0.5 + (rng.NextDouble() - 0.5) * 0.3 : (k == 0 ? 0.28 : 0.72) + (rng.NextDouble() - 0.5) * 0.1;
+                        var main = Spoke(offset, k == 0 ? start : 0.2 + rng.NextDouble() * 0.15, 9) with { Twist = twist };
+                        st._rivers.Add(main);
+                        if (rng.NextDouble() < 0.45)
+                            st._rivers.Add(main with
+                            {
+                                Start = Math.Max(main.Start + 0.1, 0.35 + rng.NextDouble() * 0.3), Width = main.Width * 0.65, Phase = main.Phase + 1.3,
+                                Drift = (rng.NextDouble() < 0.5 ? -1 : 1) * (0.25 + rng.NextDouble() * 0.2),
+                            });
+                    }
+                    break;
+                }
+                case RiverLayout.Inlets:
+                {
+                    // rivers come in from the map edge and stop in the countryside: the middle stays dry
+                    int count = players <= 4 ? 1 + rng.Next(0, 2) : 1;
+                    double twist = rng.NextDouble() < 0.5 ? 0 : (rng.NextDouble() < 0.5 ? -1 : 1) * (0.4 + rng.NextDouble() * 0.6);
+                    for (int k = 0; k < count; k++)
+                    {
+                        double offset = count == 1 ? 0.5 + (rng.NextDouble() - 0.5) * 0.3 : (k == 0 ? 0.3 : 0.7) + (rng.NextDouble() - 0.5) * 0.1;
+                        st._rivers.Add(Spoke(offset, 0.42 + rng.NextDouble() * 0.25, 9) with { Twist = twist, Width = 1.0 + rng.NextDouble() * 0.5 });
+                    }
+                    break;
+                }
+                case RiverLayout.Wheel:
+                {
+                    // a moat around the middle with spokes running from it to the edge
+                    double twist = rng.NextDouble() < 0.5 ? 0 : (rng.NextDouble() < 0.5 ? -1 : 1) * (0.5 + rng.NextDouble() * 0.6);
+                    double ford = st._moat + 0.15 + rng.NextDouble() * 0.3;
+                    st._fords = new[] { ford };
+                    var spoke = Spoke(0.5 + (rng.NextDouble() - 0.5) * 0.3, st._moat, 9) with { Twist = twist };
+                    st._rivers.Add(spoke);
+                    st._moatCrossings = new[] { (spoke.Offset + 0.5) % 1 }; // half-way between two spokes, so it really crosses
+                    break;
+                }
+                case RiverLayout.Moat:
+                {
+                    // just the moat, sometimes with short inlets from the edge
+                    if (rng.NextDouble() < 0.5)
+                        st._rivers.Add(Spoke(0.5 + (rng.NextDouble() - 0.5) * 0.3, 0.6 + rng.NextDouble() * 0.2, 9));
+                    break;
                 }
             }
-            return style;
+            return st;
         }
+
+        /// <summary>Moves the moat (and the spokes that start at it) to the radius with the most room between ore fields.</summary>
+        public void FitMoat(List<(double R, double Rad)> fields)
+        {
+            if (_moat <= 0) return;
+            double wanted = _moat, best = wanted, bestScore = double.MinValue;
+            for (double r = 0.18; r <= 0.6; r += 0.01)
+            {
+                double room = fields.Count == 0 ? 1 : fields.Min(f => Math.Abs(f.R - r) - f.Rad);
+                double score = Math.Min(room, 0.1) - Math.Abs(r - wanted) * 0.03; // enough room first, then close to the seed's choice
+                if (score > bestScore) { bestScore = score; best = r; }
+            }
+            for (int i = 0; i < _rivers.Count; i++)
+                if (Math.Abs(_rivers[i].Start - _moat) < 1e-9) _rivers[i] = _rivers[i] with { Start = best };
+            for (int i = 0; i < _fords.Length; i++) _fords[i] += best - _moat;
+            _moat = best;
+        }
+
+        private double HalfWidth(double nz, double amt, double scale) =>
+            Math.Max(MinHalfWidth * Math.Min(1, scale), (0.04 + amt * 0.05) * (0.75 + nz * 0.5) * scale);
+
+        private static double Wrap(double da, double sector) => da - sector * Math.Round(da / sector);
 
         public bool IsWater(double r, double a, double sector, double nz, double amt)
         {
             if (_lake > 0 && r < _lake + (nz - 0.5) * 0.06) return r >= _island + (nz - 0.5) * 0.04;
+
+            if (_moat > 0)
+            {
+                double ring = _moat + _moatAmp * Math.Sin(_moatWaves * Math.PI * 2 * a / sector + _moatPhase);
+                if (Math.Abs(r - ring) < HalfWidth(nz, amt, _moatWidth))
+                {
+                    // a crossing is a few cells wide, never more than a slice of the ring
+                    bool crossing = _moatCrossings.Any(c => Math.Abs(Wrap(a - c * sector, sector)) < Math.Min(0.034 / Math.Max(r, 0.05), sector * 0.1));
+                    if (!crossing) return true;
+                }
+            }
+
             foreach (var f in _fords) if (Math.Abs(r - f) < 0.035) return false; // land crossings
             foreach (var rv in _rivers)
             {
-                if (r < rv.Start) continue;
-                // a branch drifts away from its river after the point where it leaves it
-                double drift = rv.Drift * (r - rv.Start) / Math.Max(r, 0.15);
+                if (r < rv.Start || r > rv.End) continue;
+                double drift = rv.Drift * (r - rv.Start) / Math.Max(r, 0.15);              // a branch leaving its river
                 double bend = rv.Amp * Math.Sin(rv.Freq * r * Math.PI * 2 + rv.Phase) / Math.Max(r, 0.2);
-                double centre = sector * rv.Offset + bend + drift * sector;
-                double da = a - centre;
-                da -= sector * Math.Round(da / sector); // the rivers repeat in every player's sector
-                double width = Math.Max(MinHalfWidth * Math.Min(1, rv.Width), (0.04 + amt * 0.05) * (0.75 + nz * 0.5) * rv.Width);
-                if (Math.Abs(da) * r < width) return true;
+                double twist = rv.Twist * (r - rv.Start);                                     // pinwheel arms
+                double centre = sector * (rv.Offset + drift + twist) + bend;
+                if (Math.Abs(Wrap(a - centre, sector)) * r < HalfWidth(nz, amt, rv.Width)) return true;
             }
             return false;
         }

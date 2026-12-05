@@ -199,7 +199,8 @@ public sealed class BalanceReport
             metrics.Add(Compare("First ore field", "cells", stats.Select(s => s.OreDistance).ToArray(), tolerance, 3, lowerIsBetter: true));
             if (stats.Any(s => s.ExpansionDistance >= 0))
                 metrics.Add(Compare("Next expansion", "cells", stats.Select(s => s.ExpansionDistance).ToArray(), tolerance, 4, lowerIsBetter: true));
-            metrics.Add(Compare("Ore near the base", "credits", stats.Select(s => (double)s.OreNearby).ToArray(), tolerance, 250, lowerIsBetter: false));
+            // ore within reach reacts to single cells of water or cliff on the diamond grid, so it gets the same extra allowance as room to build
+            metrics.Add(Compare("Ore near the base", "credits", stats.Select(s => (double)s.OreNearby).ToArray(), tolerance * 1.5, 250, lowerIsBetter: false));
             if (techs.Count > 0)
                 metrics.Add(Compare("Nearest tech building", "cells", stats.Select(s => s.TechDistance).ToArray(), tolerance, 4, lowerIsBetter: true));
             metrics.Add(Compare("Nearest enemy", "cells", stats.Select(s => s.EnemyDistance).ToArray(), tolerance, 4, lowerIsBetter: false));

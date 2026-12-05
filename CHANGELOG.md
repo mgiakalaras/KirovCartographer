@@ -4,8 +4,12 @@ All notable changes. Versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 ### Changed
-- Rivers now come from the seed: bends, branches, one or two land crossings, and in the middle open land, a lake or a
-  lake around an island. Before, every river map for the same number of players looked the same.
+- Rivers now come from the seed. Five layouts: inlets (rivers come in from the edge and the middle stays dry), moat
+  (water around the middle with land crossings), wheel (moat plus rivers to the edge), pinwheel (curved arms) and
+  spokes, each with its own bends, branches, crossings and middle (open land, a lake, or a lake with an island).
+  Before, every river map for the same number of players looked the same. The status bar names the layout.
+- Balance report: "Ore near the base" allows 1.5x the normal difference (like "Room to build"), because single cells of
+  water or cliff on the diamond grid change what a harvester reaches.
 - Tech buildings are placed all-or-nothing: every player gets the building at the same distance, or it moves elsewhere.
 ### Fixed
 - Maps up to 255 x 255 open (some custom maps are bigger than 200 x 200).
