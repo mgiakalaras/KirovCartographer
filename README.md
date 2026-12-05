@@ -66,7 +66,7 @@ src/KirovCartographer.Cli     command-line tool
 tests/KirovCartographer.Tests dependency-free tests (game-data tests use KC_GAME_DIR or the app's game folder)
 installer/                    Inno Setup script
 tools/inspect_map.py          independent map decoder used to verify output
-.github/workflows/build.yml   CI: build, tests, portable zip + installer, GitHub release on v* tags
+.github/workflows/build.yml   CI: build, tests, portable zip + installer; publishes a release for each new version
 ```
 (The app was called Nyx MapForge before v0.9.)
 
