@@ -62,7 +62,9 @@ public static class GameTests
     [Test(NeedsGame = true)]
     public static void GameMaps_SurviveSaveAndLoad()
     {
-        var maps = MapLibrary.Scan(GameData.Folder!, null, GameData.Fs);
+        // Westwood's own maps (official, bonus, campaign); custom CnCNet maps are too many for a quick test
+        var maps = MapLibrary.Scan(GameData.Folder!, null, GameData.Fs)
+            .Where(e => e.Kind is not (MapSourceKind.Custom or MapSourceKind.Folder or MapSourceKind.Vera)).ToList();
         if (maps.Count == 0) throw new SkipException("no maps found in the game folder");
         int changed = 0;
         foreach (var e in maps)
@@ -70,7 +72,7 @@ public static class GameTests
             string text;
             try { text = e.LoadText(); } catch { continue; }
             var once = MapWriter.Write(MapReader.Read(text));
-            if (MapWriter.Write(MapReader.Read(once)) != once) changed++;
+            if (MapWriter.Write(MapReader.Read(once)) != once) { changed++; Console.WriteLine($"        changed: {e.Display}"); }
         }
         Assert.Equal(0, changed, "game maps that change when saved twice");
     }

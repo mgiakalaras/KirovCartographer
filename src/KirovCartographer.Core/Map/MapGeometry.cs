@@ -23,7 +23,8 @@ public sealed class MapGeometry
     public MapGeometry(int width, int height)
     {
         if (width < 16 || height < 16) throw new ArgumentOutOfRangeException(nameof(width), "Maps must be at least 16 x 16.");
-        if (width > 200 || height > 200) throw new ArgumentOutOfRangeException(nameof(width), "Maps larger than 200 x 200 are not supported by the game.");
+        // the random generator makes up to 200 x 200; maps made elsewhere can be bigger, up to what fits the game's 512-cell grid
+        if (width > 255 || height > 255) throw new ArgumentOutOfRangeException(nameof(width), "Maps larger than 255 x 255 are not supported by the game.");
         Width = width;
         Height = height;
     }

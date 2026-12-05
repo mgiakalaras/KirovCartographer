@@ -13,6 +13,7 @@ public static class GameData
     // KC_GAME_DIR, or else the game folder saved by the app (%AppData%\KirovCartographer\settings.json)
     private static string? Find()
     {
+        if (Environment.GetEnvironmentVariable("KC_SKIP_GAME_TESTS") is { Length: > 0 }) return null; // quick run (build.bat)
         if (Environment.GetEnvironmentVariable("KC_GAME_DIR") is { Length: > 0 } d && GameFileSystem.LooksLikeGameFolder(d)) return d;
         try
         {

@@ -23,7 +23,8 @@ echo [1/4] Building...
 dotnet build KirovCartographer.sln -c Release > build.log 2>&1
 if errorlevel 1 goto :fail
 
-echo [2/4] Running the tests...
+echo [2/4] Running the quick tests (test.bat runs all of them)...
+set "KC_SKIP_GAME_TESTS=1"
 dotnet run --project tests\KirovCartographer.Tests -c Release --no-build >> build.log 2>&1
 if errorlevel 1 (
     echo [!] Some tests failed - see build.log. Building the app anyway.
