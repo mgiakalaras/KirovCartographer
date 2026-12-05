@@ -310,10 +310,25 @@ public static class FlatMapGenerator
             {
                 var a = o.TechBuildings[rng.Next(o.TechBuildings.Count)];
                 double off = (rng.NextDouble() - 0.5) * 2.2, dist = 12 + rng.NextDouble() * 9;
-                for (int i = 0; i < o.Players; i++)
+                // all or nothing: every player gets this building at about the same distance, or it is tried somewhere else
+                for (int attempt = 0; attempt < 10; attempt++)
                 {
-                    double ang = baseAngles[i] + Math.PI + off;
-                    if (PlaceNear(a, ObjectKind.Structure, bases[i].X + Math.Cos(ang) * dist, bases[i].Y + Math.Sin(ang) * dist, 6, 8)) techPlaced++;
+                    if (attempt > 0) { off = (rng.NextDouble() - 0.5) * 2.2; dist = 12 + rng.NextDouble() * 9; }
+                    int before = map.Objects.Count;
+                    var dists = new List<double>();
+                    for (int i = 0; i < o.Players; i++)
+                    {
+                        double ang = baseAngles[i] + Math.PI + off;
+                        if (!PlaceNear(a, ObjectKind.Structure, bases[i].X + Math.Cos(ang) * dist, bases[i].Y + Math.Sin(ang) * dist, 6, 8)) break;
+                        dists.Add(Dist(map.Objects[^1].Cell, map.StartPositions[i]));
+                    }
+                    if (dists.Count == o.Players && dists.Max() - dists.Min() <= 2.5) { techPlaced += o.Players; break; }
+                    // undo this attempt
+                    foreach (var t in map.Objects.Skip(before))
+                        for (int x = 0; x < t.FootprintW; x++)
+                            for (int y = 0; y < t.FootprintH; y++)
+                                occupied.Remove(new CellPos(t.Cell.X + x, t.Cell.Y + y));
+                    map.Objects.RemoveRange(before, map.Objects.Count - before);
                 }
             }
         // 3 cells behind a tech building and 6 in front of it (the screen-front is +X/+Y) stay free of town buildings
@@ -482,6 +497,10 @@ public static class FlatMapGenerator
         double sector = Math.PI * 2 / n;
         double amt = Math.Clamp(o.WaterAmount, 0, 1);
         var mask = new HashSet<CellPos>();
+        // river shapes come from their own random stream, so the other water modes stay as they were
+        var river = o.Water == WaterMode.Rivers ? RiverStyle.Make(new Random(unchecked(o.Seed * 7919 + 17)), n) : null;
+        // at least ~3 cells across: thinner rivers on small maps fall apart into ponds on the diamond grid
+        if (river is not null) river.MinHalfWidth = 3.0 / Math.Min(hw, hh);
 
         (double U, double V) Norm(double sx, double sy) => ((sx - cx) / hw, (sy - cy) / hh);
         var baseN = bases.Select(b => Norm(b.X, b.Y)).ToArray();
@@ -493,6 +512,7 @@ public static class FlatMapGenerator
             double r = Math.Sqrt(u * u + v * v);
             double a = Math.Atan2(v, u) - rotation;
             a %= sector; if (a < 0) a += sector;
+            double aRot = a; // rotational copy only (rivers); the mirror fold below is for the other modes
             if (a > sector / 2) a = sector - a;
             double cu = r * Math.Cos(a), cv = r * Math.Sin(a);
             double nz = noise.Fbm(cu * 3.2 + 50, cv * 3.2 + 50);
@@ -501,7 +521,7 @@ public static class FlatMapGenerator
             {
                 WaterMode.Lakes => nz > 0.64 - amt * 0.12,
                 WaterMode.Continent => r + (nz - 0.5) * 0.55 > 1.08 - amt * 0.38,
-                WaterMode.Rivers => RiverAt(r, a, sector, nz, amt),
+                WaterMode.Rivers => river!.IsWater(r, aRot, sector, noise.Fbm(r * Math.Cos(aRot) * 3.2 + 90, r * Math.Sin(aRot) * 3.2 + 90), amt),
                 WaterMode.Islands or WaterMode.IslandsLinked => IslandScore(u, v, r, nz, baseN, amt, o.Water == WaterMode.IslandsLinked) < 0.5,
                 _ => false,
             };
@@ -556,14 +576,74 @@ public static class FlatMapGenerator
         return mask;
     }
 
-    private static bool RiverAt(double r, double a, double sector, double nz, double amt)
+    /// <summary>
+    /// The rivers of one map. Each player's sector gets the same rivers (rotated, so it stays fair), but their number,
+    /// position, bends, fords, branches and the lake in the middle all come from the seed.
+    /// </summary>
+    private sealed class RiverStyle
     {
-        if (r < 0.12) return false;
-        // rivers run from the centre to the edge, half-way between two players (the mirror line of the sector)
-        double off = Math.Abs(sector / 2 - a) * r;
-        double width = (0.035 + amt * 0.05) * (0.7 + nz * 0.6);
-        bool ford = Math.Abs(r - 0.55) < 0.05; // one land crossing on every river
-        return off < width && !ford;
+        private readonly record struct River(double Offset, double Start, double Amp, double Freq, double Phase, double Width, double Drift);
+
+        private readonly List<River> _rivers = new();
+        private readonly double[] _fords;
+        private readonly double _lake, _island;
+
+        private RiverStyle(double[] fords, double lake, double island) { _fords = fords; _lake = lake; _island = island; }
+
+        public double MinHalfWidth { get; set; }
+
+        public static RiverStyle Make(Random rng, int players)
+        {
+            // the middle: open land (rivers start out in the country), a lake, or a lake around an island
+            double roll = rng.NextDouble();
+            double lake = roll < 0.4 ? 0 : 0.11 + rng.NextDouble() * 0.12;
+            double island = lake > 0.15 && rng.NextDouble() < 0.5 ? lake * (0.35 + rng.NextDouble() * 0.25) : 0;
+            double start = lake > 0 ? lake * 0.8 : 0.12 + rng.NextDouble() * 0.2;
+
+            // one land crossing per river, sometimes a second one well away from the first
+            double ford1 = 0.4 + rng.NextDouble() * 0.35;
+            var fords = rng.NextDouble() < 0.35 ? new[] { ford1, ford1 < 0.58 ? ford1 + 0.3 : ford1 - 0.25 } : new[] { ford1 };
+            var style = new RiverStyle(fords, lake, island);
+
+            int count = players <= 4 && rng.NextDouble() < 0.4 ? 2 : 1;
+            for (int k = 0; k < count; k++)
+            {
+                double offset = count == 1 ? 0.5 + (rng.NextDouble() - 0.5) * 0.3 : (k == 0 ? 0.28 : 0.72) + (rng.NextDouble() - 0.5) * 0.1;
+                var main = new River(offset, k == 0 ? start : 0.2 + rng.NextDouble() * 0.15,
+                    Amp: rng.NextDouble() * 0.07, Freq: 0.8 + rng.NextDouble() * 2.2, Phase: rng.NextDouble() * Math.PI * 2,
+                    Width: 0.8 + rng.NextDouble() * 0.45, Drift: (rng.NextDouble() - 0.5) * 0.25);
+                style._rivers.Add(main);
+                if (rng.NextDouble() < 0.45) // a branch that leaves the river and reaches the edge somewhere else
+                {
+                    double from = Math.Max(main.Start + 0.1, 0.35 + rng.NextDouble() * 0.3);
+                    style._rivers.Add(main with
+                    {
+                        Start = from, Width = main.Width * 0.65, Phase = main.Phase + 1.3,
+                        Drift = main.Drift + (rng.NextDouble() < 0.5 ? -1 : 1) * (0.25 + rng.NextDouble() * 0.2),
+                    });
+                }
+            }
+            return style;
+        }
+
+        public bool IsWater(double r, double a, double sector, double nz, double amt)
+        {
+            if (_lake > 0 && r < _lake + (nz - 0.5) * 0.06) return r >= _island + (nz - 0.5) * 0.04;
+            foreach (var f in _fords) if (Math.Abs(r - f) < 0.035) return false; // land crossings
+            foreach (var rv in _rivers)
+            {
+                if (r < rv.Start) continue;
+                // a branch drifts away from its river after the point where it leaves it
+                double drift = rv.Drift * (r - rv.Start) / Math.Max(r, 0.15);
+                double bend = rv.Amp * Math.Sin(rv.Freq * r * Math.PI * 2 + rv.Phase) / Math.Max(r, 0.2);
+                double centre = sector * rv.Offset + bend + drift * sector;
+                double da = a - centre;
+                da -= sector * Math.Round(da / sector); // the rivers repeat in every player's sector
+                double width = Math.Max(MinHalfWidth * Math.Min(1, rv.Width), (0.04 + amt * 0.05) * (0.75 + nz * 0.5) * rv.Width);
+                if (Math.Abs(da) * r < width) return true;
+            }
+            return false;
+        }
     }
 
     private static double IslandScore(double u, double v, double r, double nz, (double U, double V)[] bases, double amt, bool linked)

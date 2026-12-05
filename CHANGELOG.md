@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+### Changed
+- Rivers now come from the seed: bends, branches, one or two land crossings, and in the middle open land, a lake or a
+  lake around an island. Before, every river map for the same number of players looked the same.
+- Tech buildings are placed all-or-nothing: every player gets the building at the same distance, or it moves elsewhere.
+### Fixed
+- Maps up to 255 x 255 open (some custom maps are bigger than 200 x 200).
+- build.bat runs only the quick tests; test.bat runs the full set.
+
 ## [1.0.0] - 2026-12-05
 ### Added
 - **Balance report** (🏆 Check page): per-player walking distances to the first ore field, next expansion, nearest
