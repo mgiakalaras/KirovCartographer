@@ -1,0 +1,13 @@
+<Project>
+  <!-- Shared by every project: one place for the version and the credits. -->
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <Product>Kirov Cartographer</Product>
+    <Company>Nyx Systems</Company>
+    <Authors>Marios Giakalaras (Nyx Systems)</Authors>
+    <Copyright>© 2026 Nyx Systems · GPL-3.0 · contains code from World-Altering Editor (see NOTICE.md)</Copyright>
+    <RepositoryUrl>https://github.com/mgiakalaras/KirovCartographer</RepositoryUrl>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,16 @@
+# build output
+bin/
+obj/
+dist/
+release/
+*.log
+
+# editors
+.vs/
+.vscode/
+*.user
+*.suo
+
+# local / scratch
+*.bak
+nuget.config

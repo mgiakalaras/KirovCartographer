@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Connected-tile (cliff) definitions from World-Altering Editor, GPL-3.0 -->
+    <EmbeddedResource Include="Cliffs\ConnectedTileDrawer.ini" LogicalName="KirovCartographer.ConnectedTileDrawer.ini" />
+  </ItemGroup>
+
+</Project>

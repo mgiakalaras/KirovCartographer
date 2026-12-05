@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="420" viewBox="0 0 1500 420">
+ <defs>
+  <linearGradient id="panel" x2="0" y2="1"><stop stop-color="#1b303e"/><stop offset="1" stop-color="#09141f"/></linearGradient>
+  <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff2bd"/><stop offset=".48" stop-color="#edc85e"/><stop offset="1" stop-color="#c38c29"/></linearGradient>
+  <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#b9c9c4"/><stop offset=".14" stop-color="#415660"/><stop offset=".88" stop-color="#293a44"/><stop offset="1" stop-color="#91a29d"/></linearGradient>
+  <clipPath id="photo"><rect x="72" y="67" width="287" height="287" rx="48"/></clipPath>
+ </defs>
+ <path d="M24 50 58 16h1384l34 34v320l-34 34H58l-34-34Z" fill="#070d13" stroke="#b2bdaf" stroke-width="3"/>
+ <path d="M34 54 62 26h1376l28 28v312l-28 28H62l-28-28Z" fill="url(#panel)" stroke="#405965" stroke-width="3"/>
+ <path d="M47 64 69 42h1362l22 22v292l-22 22H69l-22-22Z" fill="none" stroke="#85928b" stroke-opacity=".42" stroke-width="2"/>
+ <rect x="57" y="52" width="317" height="317" rx="54" fill="#111c25" stroke="url(#metal)" stroke-width="8"/>
+ <image href="kirov-reference.jpg" x="72" y="67" width="287" height="287" preserveAspectRatio="xMidYMid slice" clip-path="url(#photo)"/>
+ <rect x="72" y="67" width="287" height="287" rx="48" fill="none" stroke="#d7e2d6" stroke-opacity=".8" stroke-width="2"/>
+ <text x="425" y="198" fill="#f0eee3" stroke="#37414a" stroke-width="2" paint-order="stroke" font-family="Impact, 'Arial Narrow', sans-serif" font-size="112" font-weight="900" font-style="italic" letter-spacing="3">KIROV</text>
+ <text x="416" y="305" fill="url(#gold)" stroke="#655027" stroke-width="2" paint-order="stroke" font-family="Impact, 'Arial Narrow', sans-serif" font-size="75" font-weight="900" font-style="italic" letter-spacing="2">CARTOGRAPHER</text>
+ <path d="M427 332h711" stroke="#8a1e2d" stroke-width="6"/><path d="M427 332h180" stroke="#d8343f" stroke-width="6"/>
+ <circle cx="1155" cy="332" r="6" fill="#41c3e3"/><circle cx="1182" cy="332" r="6" fill="#e44b55"/><circle cx="1209" cy="332" r="6" fill="#e8c64b"/>
+ <text x="429" y="365" fill="#bec7be" font-family="Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="5">RED ALERT 2  /  YURI'S REVENGE</text>
+ <text x="1230" y="365" fill="#e1c55f" font-family="Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="2">MAP STUDIO</text>
+ <path d="M80 393h1320" stroke="#849394" stroke-opacity=".42" stroke-width="2"/>
+</svg>

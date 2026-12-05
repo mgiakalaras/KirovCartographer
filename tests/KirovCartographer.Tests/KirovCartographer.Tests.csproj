@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Dependency-free test runner: run test.bat (or: dotnet run, project tests/KirovCartographer.Tests).
+       Set KC_GAME_DIR to your Red Alert 2 folder to also run the tests that need the game's files. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\KirovCartographer.Core\KirovCartographer.Core.csproj" />
+  </ItemGroup>
+
+</Project>
